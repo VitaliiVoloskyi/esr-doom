@@ -36,6 +36,10 @@ At the title screen any button opens the menu. Save slots get the name
 Needs [PlatformIO](https://platformio.org) (CLI or the VS Code extension).
 
 ```bash
+# 0. Get the code with the ESR rasterizer (a git submodule)
+git clone --recursive https://github.com/VitaliiVoloskyi/esr-doom
+cd esr-doom          # (already cloned? run: git submodule update --init)
+
 # 1. Pack the WAD for the flash partition (removes sound/music, aligns lumps)
 python3 tools/pack_wad.py ~/Downloads/freedoom-0.13.0/freedoom1.wad
 
@@ -94,8 +98,9 @@ color (the "marker"), and the display task shows the ESR image wherever it
 finds it. The ESR image is drawn straight at the output size (240x180), so no
 3D pixel is scaled.
 
-ESR comes from the ESR repository, expected next to this one (`../ESR`;
-set `ESR_DIR` to use another checkout).
+ESR comes from the [ESR repository](https://github.com/MaksIMMum/ESR), a git
+submodule in `ESR/` pinned to a tested commit (set `ESR_DIR` to build against
+another checkout).
 
 * **WAD in flash.** `tools/pack_wad.py` writes a 64-byte header plus the WAD,
   every lump 4-byte aligned (the Xtensa CPU faults on unaligned 32-bit reads).

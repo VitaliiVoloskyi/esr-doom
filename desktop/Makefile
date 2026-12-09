@@ -5,8 +5,8 @@
 
 ENGINE := ../components/doomgeneric/src
 PORT   := ../port
-# The ESR rasterizer (sibling checkout of the ESR repository).
-ESR_DIR ?= ../../ESR
+# The ESR rasterizer (git submodule; `git submodule update --init`).
+ESR_DIR ?= ../ESR
 
 CC      ?= cc
 DEFS    := -DCMAP256 -DDOOMGENERIC_RESX=320 -DDOOMGENERIC_RESY=200 -DDG_MEMORY_WAD \

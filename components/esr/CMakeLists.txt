@@ -1,13 +1,13 @@
-# The ESR software rasterizer, built from a checkout of the ESR repository.
-# Default: next to this project (../ESR). Override with ESR_DIR in the
-# environment, e.g. `ESR_DIR=/path/to/ESR pio run`.
+# The ESR software rasterizer, from the ESR git submodule (./ESR, pinned to a
+# known commit). Override with ESR_DIR in the environment to build against
+# another checkout, e.g. `ESR_DIR=/path/to/ESR pio run`.
 if(DEFINED ENV{ESR_DIR})
     set(esr_dir $ENV{ESR_DIR})
 else()
-    get_filename_component(esr_dir "${CMAKE_CURRENT_LIST_DIR}/../../../ESR" ABSOLUTE)
+    get_filename_component(esr_dir "${CMAKE_CURRENT_LIST_DIR}/../../ESR" ABSOLUTE)
 endif()
 if(NOT EXISTS "${esr_dir}/include/esr/esr.h")
-    message(FATAL_ERROR "ESR not found at ${esr_dir}: clone it there or set ESR_DIR")
+    message(FATAL_ERROR "ESR not found at ${esr_dir}: run `git submodule update --init` or set ESR_DIR")
 endif()
 
 file(GLOB esr_srcs ${esr_dir}/src/core/*.cpp)

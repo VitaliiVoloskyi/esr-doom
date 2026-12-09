@@ -1,0 +1,3 @@
+[submodule "ESR"]
+	path = ESR
+	url = https://github.com/MaksIMMum/ESR.git
