@@ -1,0 +1,6 @@
+# The engine's zero-initialized statics (~240 KB) go to PSRAM: internal SRAM
+# is kept for the stacks, DMA buffers and the hot frame buffers.
+[mapping:doomgeneric]
+archive: libdoomgeneric.a
+entries:
+    * (extram_bss)

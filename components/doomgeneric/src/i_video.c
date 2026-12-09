@@ -287,6 +287,12 @@ void I_InitGraphics (void)
 
 
     /* Allocate screen to draw to */
+#ifdef DG_FAST_VIDEOBUFFER
+	// esr-doom: the renderer writes every pixel; keep it in internal SRAM.
+	extern void *DG_AllocFast(size_t size);
+	I_VideoBuffer = (byte*)DG_AllocFast(SCREENWIDTH * SCREENHEIGHT);
+	if (I_VideoBuffer == NULL)
+#endif
 	I_VideoBuffer = (byte*)Z_Malloc (SCREENWIDTH * SCREENHEIGHT, PU_STATIC, NULL);  // For DOOM to draw on
 
 	screenvisible = true;
@@ -297,7 +303,9 @@ void I_InitGraphics (void)
 
 void I_ShutdownGraphics (void)
 {
+#ifndef DG_FAST_VIDEOBUFFER
 	Z_Free (I_VideoBuffer);
+#endif
 }
 
 void I_StartFrame (void)

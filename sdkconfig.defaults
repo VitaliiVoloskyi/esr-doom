@@ -1,0 +1,29 @@
+# Board: ESP32-S3 N16R8 (16 MB QIO flash, 8 MB octal PSRAM), as in ESR
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
+CONFIG_ESPTOOLPY_FLASHFREQ_80M=y
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_SPIRAM_USE_MALLOC=y
+# Lets components place .bss in PSRAM (see components/doomgeneric/linker.lf)
+CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
+
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# Speed: optimize for performance, bigger data cache (WAD in flash, zone in PSRAM)
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+CONFIG_ESP32S3_DATA_CACHE_64KB=y
+CONFIG_ESP32S3_DATA_CACHE_8WAYS=y
+CONFIG_ESP32S3_DATA_CACHE_LINE_64B=y
+CONFIG_ESP32S3_INSTRUCTION_CACHE_32KB=y
+
+# 1 ms ticks: the engine sleeps in 1 ms steps while waiting for the next tic
+CONFIG_FREERTOS_HZ=1000
+# The engine task on core 1 runs flat out; don't watch core 1's idle task
+CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1=n
+
+# Saves and config on FAT: long file names (".savegame", "doomgeneric.cfg")
+CONFIG_FATFS_LFN_HEAP=y

@@ -2042,6 +2042,11 @@ float M_GetFloatVariable(char *name)
 
 static char *GetDefaultConfigDir(void)
 {
+#ifdef DG_CONFIG_DIR
+    // esr-doom: e.g. "/data/" on a FAT partition.
+    return strdup(DG_CONFIG_DIR);
+#endif
+
     char *result = (char *)malloc(2);
     result[0] = '.';
     result[1] = '\0';
@@ -2115,7 +2120,11 @@ char *M_GetSaveGameDir(char *iwadname)
 
         free(topdir);
 #else
-        savegamedir = M_StringJoin(configdir, DIR_SEPARATOR_S, ".savegame/", NULL);
+        // esr-doom: no doubled separator when configdir ends with one.
+        savegamedir = M_StringJoin(configdir,
+                                   configdir[0] != '\0' && configdir[strlen(configdir) - 1] == DIR_SEPARATOR
+                                       ? "" : DIR_SEPARATOR_S,
+                                   ".savegame/", NULL);
 
         M_MakeDirectory(savegamedir);
 

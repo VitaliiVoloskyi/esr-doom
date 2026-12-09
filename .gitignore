@@ -1,0 +1,18 @@
+.pio/
+build/
+sdkconfig
+sdkconfig.*
+!sdkconfig.defaults
+dependencies.lock
+managed_components/
+.vscode/
+# WADs and packed images: game data, not source
+wad/
+*.wad
+*.WAD
+desktop/build/
+desktop/doom_headless
+desktop/out/
+desktop/doomdata/
+desktop/run.log
+__pycache__/

@@ -641,6 +641,11 @@ void M_SaveSelect(int choice)
     M_StringCopy(saveOldString,savegamestrings[choice], SAVESTRINGSIZE);
     if (!strcmp(savegamestrings[choice], EMPTYSTRING))
 	savegamestrings[choice][0] = 0;
+#ifdef DG_MEMORY_WAD
+    // esr-doom: no keyboard, so offer a ready-made name.
+    if (savegamestrings[choice][0] == 0)
+        M_snprintf(savegamestrings[choice], SAVESTRINGSIZE, "SAVE %d", choice + 1);
+#endif
     saveCharIndex = strlen(savegamestrings[choice]);
 }
 
@@ -955,6 +960,20 @@ void M_ChooseSkill(int choice)
 
 void M_Episode(int choice)
 {
+#ifdef DG_MEMORY_WAD
+    // esr-doom: a packed IWAD may keep only some episodes.
+    {
+        char first_map[9];
+
+        M_snprintf(first_map, sizeof(first_map), "E%dM1", choice + 1);
+
+        if (W_CheckNumForName(first_map) < 0)
+        {
+            M_StartMessage("THIS EPISODE IS NOT IN THE\nPACKED WAD ON THIS DEVICE.\n\nPRESS A BUTTON.", NULL, false);
+            return;
+        }
+    }
+#endif
     if ( (gamemode == shareware)
 	 && choice)
     {
@@ -962,6 +981,7 @@ void M_Episode(int choice)
 	M_SetupNextMenu(&ReadDef1);
 	return;
     }
+
 
     // Yet another hack...
     if ( (gamemode == registered)

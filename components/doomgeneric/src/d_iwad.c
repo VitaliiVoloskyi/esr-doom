@@ -625,8 +625,18 @@ static void BuildIWADDirList(void)
 // Searches WAD search paths for an WAD with a specific filename.
 // 
 
+#ifdef DG_MEMORY_WAD
+boolean DG_MemoryWadHas(const char *name);  // w_file_memory.c
+#endif
+
 char *D_FindWADByName(char *name)
 {
+#ifdef DG_MEMORY_WAD
+    if (DG_MemoryWadHas(name))
+    {
+        return name;
+    }
+#endif
     char *path;
     int i;
     
