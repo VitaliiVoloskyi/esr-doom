@@ -690,6 +690,17 @@ void R_InitColormaps (void)
     //  256 byte align tables.
     lump = W_GetNumForName(DEH_String("COLORMAP"));
     colormaps = W_CacheLumpNum(lump, PU_STATIC);
+#ifdef DG_ESR_RENDER
+    // esr-doom: a writable copy (the WAD may be read-only flash), so the
+    // ESR renderer can keep its marker color out of the light tables.
+    {
+        int length = W_LumpLength(lump);
+        lighttable_t *copy = Z_Malloc(length, PU_STATIC, NULL);
+
+        memcpy(copy, colormaps, length);
+        colormaps = copy;
+    }
+#endif
 }
 
 
@@ -910,3 +921,72 @@ void R_PrecacheLevel (void)
 
 
 
+
+#ifdef DG_ESR_RENDER
+//
+// esr-doom: R_ComposeTexture
+// Draw all patches of a wall texture into a column-major image
+// (texels[x * height + y]) and mark the covered texels in opaque[].
+//
+void R_ComposeTexture(int texnum, byte *texels, byte *opaque)
+{
+    texture_t *texture = textures[texnum];
+    int width = texture->width;
+    int height = texture->height;
+    int i;
+
+    memset(texels, 0, width * height);
+    memset(opaque, 0, width * height);
+
+    for (i = 0; i < texture->patchcount; ++i)
+    {
+        texpatch_t *tp = &texture->patches[i];
+        patch_t *realpatch = W_CacheLumpNum(tp->patch, PU_CACHE);
+        int pw = SHORT(realpatch->width);
+        int x;
+
+        for (x = 0; x < pw; ++x)
+        {
+            int tx = tp->originx + x;
+            column_t *column;
+
+            if (tx < 0 || tx >= width)
+            {
+                continue;
+            }
+
+            column = (column_t *) ((byte *) realpatch + LONG(realpatch->columnofs[x]));
+
+            while (column->topdelta != 0xff)
+            {
+                byte *source = (byte *) column + 3;
+                int top = tp->originy + column->topdelta;
+                int k;
+
+                for (k = 0; k < column->length; ++k)
+                {
+                    int ty = top + k;
+
+                    if (ty >= 0 && ty < height)
+                    {
+                        texels[tx * height + ty] = source[k];
+                        opaque[tx * height + ty] = 1;
+                    }
+                }
+
+                column = (column_t *) ((byte *) column + column->length + 4);
+            }
+        }
+    }
+}
+
+int R_TextureWidth(int texnum)
+{
+    return textures[texnum]->width;
+}
+
+int R_TextureHeight(int texnum)
+{
+    return textures[texnum]->height;
+}
+#endif

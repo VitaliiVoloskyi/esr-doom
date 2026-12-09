@@ -25,12 +25,14 @@
 #include "doomstat.h"
 #include "i_video.h"
 #include "esr_port.h"
+#include "r_esr.h"
 
 #define PANEL_W 240
 #define PANEL_H 320
 #define OUT_Y   ((PANEL_H - PORT_OUT_H) / 2)
 
 static uint16_t s_panel[PANEL_H][PANEL_W];
+static uint16_t s_esr_color[PORT_OUT_H * PORT_OUT_W], s_esr_depth[PORT_OUT_H * PORT_OUT_W];
 static uint32_t s_now_ms = 0;
 static const char* s_out_dir = ".";
 static const char* s_script = "tour";
@@ -86,6 +88,10 @@ void DG_DrawFrame(void) {
         port_set_palette(colors);
         palette_changed = false;
     }
+    const uint16_t* layer;
+    int marker;
+    if (R_ESR_FrameLayer(&layer, &marker)) port_set_layer(layer, marker);
+    else port_set_layer(NULL, -1);
     port_scale_rows(I_VideoBuffer, &s_panel[OUT_Y][0], 0, PORT_OUT_H, false);
     ++s_frames;
     s_now_ms += 20; /* rendering is not free: ~50 fps worth of time */
@@ -213,6 +219,11 @@ int main(int argc, char** argv) {
     }
     port_use_wad(mem + PORT_WAD_HEADER_SIZE, &info);
     printf("WAD %s, %u bytes\n", info.name, info.length);
+
+    R_ESR_SetTarget(s_esr_color, s_esr_depth, PORT_OUT_W, PORT_OUT_H);
+    const char* renderer = getenv("DOOM_RENDERER");
+    if (renderer && !strcmp(renderer, "classic")) R_ESR_SetEnabled(false);
+    printf("renderer: %s\n", renderer && !strcmp(renderer, "classic") ? "Doom (classic)" : "ESR");
 
     static char* dargv[] = {"doom", "-iwad", NULL, NULL};
     dargv[2] = info.name;

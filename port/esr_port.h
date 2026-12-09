@@ -47,6 +47,11 @@ int port_get_key(int* pressed, unsigned char* key);
  *  b, g, r, a). */
 void port_set_palette(const void* colors);
 
+/** ESR layer for the next port_scale_rows() calls: wherever the indexed frame
+ *  holds `marker`, the pixel comes from `rgb565` (PORT_OUT_W x PORT_OUT_H,
+ *  native RGB565, same output coordinates). marker < 0 = no layer. */
+void port_set_layer(const uint16_t* rgb565, int marker);
+
 /** Scale output rows [y0, y1) of the 320x200 indexed frame into `dst`
  *  (PORT_OUT_W pixels per row). `big_endian` = byte-swapped for SPI panels. */
 void port_scale_rows(const uint8_t* src, uint16_t* dst, int y0, int y1, bool big_endian);

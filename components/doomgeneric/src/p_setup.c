@@ -837,6 +837,13 @@ P_SetupLevel
 
     //printf ("free memory: 0x%x\n", Z_FreeMemory());
 
+#ifdef DG_ESR_RENDER
+    // esr-doom: rebuild the ESR renderer's floor polygons for this map.
+    {
+        extern void R_ESR_NewLevel(void);
+        R_ESR_NewLevel();
+    }
+#endif
 }
 
 

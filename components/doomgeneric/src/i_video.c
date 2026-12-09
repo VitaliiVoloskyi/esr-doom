@@ -383,6 +383,14 @@ void I_FinishUpdate (void)
 void I_ReadScreen (byte* scr)
 {
     memcpy (scr, I_VideoBuffer, SCREENWIDTH * SCREENHEIGHT);
+#ifdef DG_ESR_RENDER
+    // esr-doom: screen melts work on palette images: replace the ESR
+    // marker pixels with the nearest palette colors of the ESR view.
+    {
+        extern void R_ESR_ResolveScreen(byte *scr);
+        R_ESR_ResolveScreen(scr);
+    }
+#endif
 }
 
 //

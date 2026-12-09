@@ -1,6 +1,8 @@
 # The engine's zero-initialized statics (~240 KB) go to PSRAM: internal SRAM
 # is kept for the stacks, DMA buffers and the hot frame buffers.
+# Except r_esr: its palette / light tables are read for every 3D pixel.
 [mapping:doomgeneric]
 archive: libdoomgeneric.a
 entries:
     * (extram_bss)
+    r_esr (default)

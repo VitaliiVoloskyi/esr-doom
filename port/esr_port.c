@@ -235,22 +235,61 @@ void port_set_palette(const void* colors) {
     }
 }
 
+static const uint16_t* s_layer = NULL;
+static int s_marker = -1;
+
+void port_set_layer(const uint16_t* rgb565, int marker) {
+    s_layer = rgb565;
+    s_marker = rgb565 ? marker : -1;
+}
+
+/* RGB565 -> the split SWAR form of the palette tables. */
+static inline uint32_t rb_of(uint16_t c) {
+    const uint32_t r = (uint32_t)(c >> 11) << 3, b = (uint32_t)(c & 31) << 3;
+    return ((r | (r >> 5)) << 16) | (b | (b >> 5));
+}
+static inline uint32_t g_of(uint16_t c) {
+    const uint32_t g = (uint32_t)((c >> 5) & 63) << 2;
+    return (g | (g >> 6)) << 8;
+}
+
 void port_scale_rows(const uint8_t* src, uint16_t* dst, int y0, int y1, bool big_endian) {
     if (!s_maps_ready) build_maps();
+    const int marker = s_marker;
     for (int y = y0; y < y1; ++y) {
         const uint8_t* ra = src + (size_t)s_y0[y] * PORT_SRC_W;
         const uint8_t* rb = ra + PORT_SRC_W;
         const uint32_t wy = s_yw[y], iy = 256 - wy;
         uint16_t* out = dst + (size_t)(y - y0) * PORT_OUT_W;
+        const uint16_t* layer = s_layer ? s_layer + (size_t)y * PORT_OUT_W : NULL;
         for (int x = 0; x < PORT_OUT_W; ++x) {
             const int sx = s_x0[x];
             const uint32_t wx = s_xw[x], ix = 256 - wx;
             const uint8_t a0 = ra[sx], a1 = ra[sx + 1], b0 = rb[sx], b1 = rb[sx + 1];
+            uint32_t p_rb[4] = {s_pal_rb[a0], s_pal_rb[a1], s_pal_rb[b0], s_pal_rb[b1]};
+            uint32_t p_g[4] = {s_pal_g[a0], s_pal_g[a1], s_pal_g[b0], s_pal_g[b1]};
+            if (marker >= 0) {
+                /* The 3D view: ESR pixels where Doom's screen holds the marker. */
+                const int m = (a0 == marker) + (a1 == marker) + (b0 == marker) + (b1 == marker);
+                if (m == 4) {
+                    const uint16_t c = layer[x];
+                    out[x] = big_endian ? (uint16_t)((c >> 8) | (c << 8)) : c;
+                    continue;
+                }
+                if (m) {
+                    const uint16_t c = layer[x];
+                    const uint32_t crb = rb_of(c), cg = g_of(c);
+                    if (a0 == marker) p_rb[0] = crb, p_g[0] = cg;
+                    if (a1 == marker) p_rb[1] = crb, p_g[1] = cg;
+                    if (b0 == marker) p_rb[2] = crb, p_g[2] = cg;
+                    if (b1 == marker) p_rb[3] = crb, p_g[3] = cg;
+                }
+            }
             /* Horizontal then vertical blend, two channels per multiply. */
-            const uint32_t top_rb = ((s_pal_rb[a0] * ix + s_pal_rb[a1] * wx) >> 8) & 0x00FF00FF;
-            const uint32_t bot_rb = ((s_pal_rb[b0] * ix + s_pal_rb[b1] * wx) >> 8) & 0x00FF00FF;
-            const uint32_t top_g = ((s_pal_g[a0] * ix + s_pal_g[a1] * wx) >> 8) & 0x0000FF00;
-            const uint32_t bot_g = ((s_pal_g[b0] * ix + s_pal_g[b1] * wx) >> 8) & 0x0000FF00;
+            const uint32_t top_rb = ((p_rb[0] * ix + p_rb[1] * wx) >> 8) & 0x00FF00FF;
+            const uint32_t bot_rb = ((p_rb[2] * ix + p_rb[3] * wx) >> 8) & 0x00FF00FF;
+            const uint32_t top_g = ((p_g[0] * ix + p_g[1] * wx) >> 8) & 0x0000FF00;
+            const uint32_t bot_g = ((p_g[2] * ix + p_g[3] * wx) >> 8) & 0x0000FF00;
             const uint32_t rbv = ((top_rb * iy + bot_rb * wy) >> 8) & 0x00FF00FF;
             const uint32_t gv = ((top_g * iy + bot_g * wy) >> 8) & 0x0000FF00;
             const uint32_t r = rbv >> 16, g = gv >> 8, b = rbv & 0xFF;

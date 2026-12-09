@@ -17,6 +17,11 @@ defines below, so the desktop and SDL builds of upstream are unaffected.
 | `i_video.c` | `DG_FAST_VIDEOBUFFER` | The 320x200 screen buffer comes from `DG_AllocFast()` (internal SRAM on the ESP32) instead of the zone heap (PSRAM). |
 | `m_config.c` | `DG_CONFIG_DIR` | Configuration and saves go to a directory set at build time (`/data/` on the device). |
 | `m_config.c` | (none) | The save game directory path has no doubled `/` when the configuration directory ends with one. |
+| `r_esr.c`, `r_esr.h` (new) | `DG_ESR_RENDER` | The 3D view drawn by the ESR rasterizer: textured wall quads, floor / ceiling polygons carved from the BSP, billboard sprites, masked middle textures, Doom's light tables and sky. |
+| `r_main.c` | `DG_ESR_RENDER` | `R_RenderPlayerView` hands the frame to `R_ESR_RenderPlayerView` (Doom's renderer stays for `R_ESR_SetEnabled(false)`). |
+| `r_data.c` | `DG_ESR_RENDER` | The COLORMAP light tables are copied to RAM (the view marker color is remapped out of them); `R_ComposeTexture`, `R_TextureWidth`, `R_TextureHeight` give r_esr.c whole wall textures. |
+| `p_setup.c` | `DG_ESR_RENDER` | `P_SetupLevel` calls `R_ESR_NewLevel` (builds the floor polygons). |
+| `i_video.c` | `DG_ESR_RENDER` | `I_ReadScreen` (screen melt) turns the view marker back into the 3D image's colors. |
 
 Everything outside `components/doomgeneric` (the port layer, the ESP32
 board code, the WAD packer and the desktop test harness) is new code for

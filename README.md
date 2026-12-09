@@ -59,19 +59,51 @@ If a stick works the wrong way up, build with `-DDOOM_INVERT_Y=0` (add
 ## How it works
 
 ```
- core 1                                   core 0
- Doom engine (doomgeneric_Tick)           display task
-   renders 320x200, 8-bit palette  --->     bilinear scale to 240x180 (4:3)
-   into internal SRAM                       RGB565, 20-row stripes
-                                            SPI DMA to the ST7789 (40 MHz)
+ core 1                                       core 0
+ Doom engine (doomgeneric_Tick)               display task
+   game logic, menus, status bar, weapon        bilinear scale of the 320x200
+     -> 320x200, 8-bit palette        --->        screen to 240x180 (4:3)
+   3D view -> ESR rasterizer                    ESR image where the screen
+     -> 240x180 RGB565 + depth        --->        holds the view marker
+                                                SPI DMA to the ST7789 (40 MHz)
 ```
+
+### The 3D view is drawn by ESR
+
+Doom's own renderer (screen columns and spans) is replaced by the ESR
+triangle rasterizer (`components/doomgeneric/src/r_esr.c`, using `esr.h`):
+
+* **Walls** are textured quads, upper / middle / lower parts with Doom's
+  texture pegging rules.
+* **Floors and ceilings** are the polygons of the map's subsectors, carved
+  from the BSP tree when a level loads. Heights are read every frame, so
+  doors, lifts and crushers move.
+* **Things** are camera-facing quads with their 8 rotation frames;
+  see-through pixels are dropped with ESR's color-key discard.
+* **Light**: the pixel shader uses Doom's COLORMAP tables by sector light and
+  distance, and the current palette, so damage and pickup flashes,
+  light goggles and invulnerability look as in Doom.
+* **Sky**: drawn by view angle behind everything, as Doom does.
+* **Culling**: the BSP is walked front to back. Walls nothing can be seen
+  past fill a screen-column buffer, and map nodes hidden behind it are
+  skipped, so the hidden parts of a level cost nothing.
+
+Doom still draws the status bar, weapon, messages, menus and automap into its
+320x200 screen. In the view window that screen is filled with a spare palette
+color (the "marker"), and the display task shows the ESR image wherever it
+finds it. The ESR image is drawn straight at the output size (240x180), so no
+3D pixel is scaled.
+
+ESR comes from the ESR repository, expected next to this one (`../ESR`;
+set `ESR_DIR` to use another checkout).
 
 * **WAD in flash.** `tools/pack_wad.py` writes a 64-byte header plus the WAD,
   every lump 4-byte aligned (the Xtensa CPU faults on unaligned 32-bit reads).
   The firmware memory-maps the `wad` partition, and the engine reads lumps
   straight from flash; nothing is copied into RAM.
-* **Memory.** The engine's zone heap (6 MB) is in PSRAM; the screen buffer, the
-  frame handed to the display and the DMA stripes are in internal SRAM.
+* **Memory.** The engine's zone heap (6 MB) is in PSRAM. ESR's color and depth
+  buffers (86 KB each) and the DMA stripes are in internal SRAM; Doom's screen
+  and the frame handed to the display are in PSRAM.
 * **Picture.** 320x200 is scaled to 240x180, Doom's intended 4:3 shape,
   centred on the panel.
 * **Saves** and the config file live on a 1 MB FAT partition (`/data`).
@@ -99,6 +131,9 @@ is mapped read-only, like flash.
 cd desktop
 make run    # tour: menus, new game, walk, fire, automap, save, load -> out/*.ppm
 make soak   # 4 minutes of random play
+
+# Same tour with Doom's original renderer, to compare against ESR
+DOOM_RENDERER=classic ./doom_headless ../wad/packed.bin out_classic tour
 ```
 
 ## Limits

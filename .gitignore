@@ -15,4 +15,8 @@ desktop/doom_headless
 desktop/out/
 desktop/doomdata/
 desktop/run.log
+desktop/*.log
+desktop/out_*/
+desktop/build_*/
+desktop/doom_headless_*
 __pycache__/

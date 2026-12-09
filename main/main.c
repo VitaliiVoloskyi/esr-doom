@@ -1,9 +1,12 @@
 /**
  * main.c - esr-doom on the ESP32-S3 + ST7789 + two-joystick console.
  *
- *   core 1: the Doom engine (doomgeneric_Tick in a loop)
- *   core 0: display task - scales each finished frame to 240x180 and
- *           streams it to the panel by SPI DMA while the engine draws the next
+ *   core 1: the Doom engine (doomgeneric_Tick in a loop); its 3D view is
+ *           drawn by the ESR rasterizer (r_esr.c) into a 240x180 RGB565 image
+ *   core 0: display task - scales Doom's 320x200 screen (status bar, menus,
+ *           weapon) to 240x180, puts the ESR image in where Doom's screen
+ *           holds the view marker, and streams it to the panel by SPI DMA
+ *           while the engine draws the next frame
  *
  * The IWAD lives in its own flash partition ("wad", written once with
  * `pio run -t upload_wad`) and is memory-mapped, so lumps are read straight
@@ -13,6 +16,7 @@
 #include <string.h>
 
 #include "esp_heap_caps.h"
+#include "esp_memory_utils.h"
 #include "esp_log.h"
 #include "esp_partition.h"
 #include "esp_system.h"
@@ -27,6 +31,7 @@
 #include "i_video.h"
 #include "joystick.h"
 #include "lcd.h"
+#include "r_esr.h"
 
 static const char* TAG = "doom";
 
@@ -39,11 +44,14 @@ static const char* TAG = "doom";
 #define OUT_X ((LCD_WIDTH - PORT_OUT_W) / 2)
 #define OUT_Y ((LCD_HEIGHT - PORT_OUT_H) / 2)
 #define FRAME_BYTES (PORT_SRC_W * PORT_SRC_H)
+#define LAYER_BYTES (PORT_OUT_W * PORT_OUT_H * sizeof(uint16_t))
 
 extern byte* I_VideoBuffer;
 
 /* Frame handoff: the engine copies its frame here, the display task scales it. */
 static uint8_t* s_frame;
+static uint16_t* s_layer;              /* ESR's 3D view of that frame */
+static volatile int s_layer_marker = -1; /* -1 = no 3D view in it */
 static uint8_t s_palette[256 * 4];
 static volatile bool s_palette_new = false;
 static SemaphoreHandle_t s_frame_ready, s_frame_free;
@@ -59,6 +67,14 @@ void DG_Init(void) {}
 void DG_DrawFrame(void) {
     xSemaphoreTake(s_frame_free, portMAX_DELAY); /* display done reading the last one */
     memcpy(s_frame, I_VideoBuffer, FRAME_BYTES);
+    const uint16_t* layer;
+    int marker;
+    if (R_ESR_FrameLayer(&layer, &marker)) {
+        memcpy(s_layer, layer, LAYER_BYTES);
+        s_layer_marker = marker;
+    } else {
+        s_layer_marker = -1;
+    }
     if (palette_changed) {
         memcpy(s_palette, colors, sizeof(s_palette));
         s_palette_new = true;
@@ -81,9 +97,14 @@ int DG_GetKey(int* pressed, unsigned char* key) { return port_get_key(pressed, k
 
 void DG_SetWindowTitle(const char* title) { ESP_LOGI(TAG, "%s", title); }
 
-/** Doom's screen buffer: written for every pixel, so keep it in internal SRAM. */
+/** Doom's screen buffer. With the ESR view Doom only fills the view with the
+ *  marker and draws the HUD / weapon, so internal SRAM is a bonus, not a must. */
 void* DG_AllocFast(size_t size) {
-    return heap_caps_malloc(size, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) > size + 64 * 1024) {
+        void* p = heap_caps_malloc(size, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+        if (p) return p;
+    }
+    return heap_caps_malloc(size, MALLOC_CAP_SPIRAM);
 }
 
 void port_read_pad(port_pad_t* p) {
@@ -110,6 +131,7 @@ static void display_task(void* arg) {
             port_set_palette(s_palette);
             s_palette_new = false;
         }
+        port_set_layer(s_layer_marker >= 0 ? s_layer : NULL, s_layer_marker);
         lcd_begin(OUT_X, OUT_Y, PORT_OUT_W, PORT_OUT_H);
         for (int y = 0; y < PORT_OUT_H; y += LCD_STRIPE_ROWS) {
             const int y1 = (y + LCD_STRIPE_ROWS < PORT_OUT_H) ? y + LCD_STRIPE_ROWS : PORT_OUT_H;
@@ -193,12 +215,23 @@ void app_main(void) {
 
     mount_data();
 
-    s_frame = heap_caps_malloc(FRAME_BYTES, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-    if (!s_frame) s_frame = heap_caps_malloc(FRAME_BYTES, MALLOC_CAP_SPIRAM);
+    /* ESR target: color + depth are touched per pixel, so internal SRAM first.
+     * The handoff copies are read once per frame by core 0: PSRAM. */
+    uint16_t* esr_color = heap_caps_malloc(LAYER_BYTES, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (!esr_color) esr_color = heap_caps_malloc(LAYER_BYTES, MALLOC_CAP_SPIRAM);
+    uint16_t* esr_depth = heap_caps_malloc(LAYER_BYTES, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (!esr_depth) esr_depth = heap_caps_malloc(LAYER_BYTES, MALLOC_CAP_SPIRAM);
+    s_frame = heap_caps_malloc(FRAME_BYTES, MALLOC_CAP_SPIRAM);
+    s_layer = heap_caps_malloc(LAYER_BYTES, MALLOC_CAP_SPIRAM);
     s_frame_ready = xSemaphoreCreateBinary();
     s_frame_free = xSemaphoreCreateBinary();
     xSemaphoreGive(s_frame_free);
-    if (!s_frame || !s_frame_ready || !s_frame_free) halt("out of memory", 0xF800);
+    if (!esr_color || !esr_depth || !s_frame || !s_layer || !s_frame_ready || !s_frame_free)
+        halt("out of memory", 0xF800);
+    R_ESR_SetTarget(esr_color, esr_depth, PORT_OUT_W, PORT_OUT_H);
+    ESP_LOGI(TAG, "ESR target: color %s, depth %s",
+             esp_ptr_internal(esr_color) ? "internal" : "PSRAM",
+             esp_ptr_internal(esr_depth) ? "internal" : "PSRAM");
 
     xTaskCreatePinnedToCore(display_task, "display", 4096, NULL, 6, NULL, 0);
     xTaskCreatePinnedToCore(doom_task, "doom", 48 * 1024, s_info.name, 5, NULL, 1);

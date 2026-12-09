@@ -860,8 +860,20 @@ void R_SetupFrame (player_t* player)
 //
 // R_RenderView
 //
+#ifdef DG_ESR_RENDER
+boolean R_ESR_RenderPlayerView(player_t *player);  // r_esr.c
+#endif
+
 void R_RenderPlayerView (player_t* player)
 {	
+#ifdef DG_ESR_RENDER
+    // esr-doom: the 3D view is drawn by the ESR rasterizer (r_esr.c).
+    if (R_ESR_RenderPlayerView(player))
+    {
+        return;
+    }
+#endif
+
     R_SetupFrame (player);
 
     // Clear buffers.
