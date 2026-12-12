@@ -145,6 +145,13 @@ static void display_task(void* arg) {
     }
 }
 
+/* Static, so it is reserved at link time: once the ESR buffers are taken, no
+ * 48 KB block of internal SRAM is left. Internal, not PSRAM: saving writes to
+ * flash, and the PSRAM cache is off while it does. */
+#define DOOM_STACK_BYTES (48 * 1024)
+static StackType_t s_doom_stack[DOOM_STACK_BYTES / sizeof(StackType_t)];
+static StaticTask_t s_doom_tcb;
+
 static void doom_task(void* arg) {
     static char* argv[] = {"doom", "-iwad", NULL, NULL};
     argv[2] = (char*)arg;
@@ -233,6 +240,9 @@ void app_main(void) {
              esp_ptr_internal(esr_color) ? "internal" : "PSRAM",
              esp_ptr_internal(esr_depth) ? "internal" : "PSRAM");
 
-    xTaskCreatePinnedToCore(display_task, "display", 4096, NULL, 6, NULL, 0);
-    xTaskCreatePinnedToCore(doom_task, "doom", 48 * 1024, s_info.name, 5, NULL, 1);
+    if (xTaskCreatePinnedToCore(display_task, "display", 4096, NULL, 6, NULL, 0) != pdPASS)
+        halt("could not create the display task", 0xF800);
+    if (!xTaskCreateStaticPinnedToCore(doom_task, "doom", DOOM_STACK_BYTES, s_info.name, 5,
+                                       s_doom_stack, &s_doom_tcb, 1))
+        halt("could not create the doom task", 0xF800);
 }

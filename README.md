@@ -106,9 +106,11 @@ another checkout).
   every lump 4-byte aligned (the Xtensa CPU faults on unaligned 32-bit reads).
   The firmware memory-maps the `wad` partition, and the engine reads lumps
   straight from flash; nothing is copied into RAM.
-* **Memory.** The engine's zone heap (6 MB) is in PSRAM. ESR's color and depth
-  buffers (86 KB each) and the DMA stripes are in internal SRAM; Doom's screen
-  and the frame handed to the display are in PSRAM.
+* **Memory.** The engine's zone heap (6 MB) is in PSRAM. The engine task's
+  stack (48 KB, static), ESR's color buffer (86 KB) and the DMA stripes are in
+  internal SRAM. ESR's depth buffer (86 KB) goes there too if it fits, else to
+  PSRAM (the boot log says which). Doom's screen and the frame handed to the
+  display are in PSRAM.
 * **Picture.** 320x200 is scaled to 240x180, Doom's intended 4:3 shape,
   centred on the panel.
 * **Saves** and the config file live on a 1 MB FAT partition (`/data`).
